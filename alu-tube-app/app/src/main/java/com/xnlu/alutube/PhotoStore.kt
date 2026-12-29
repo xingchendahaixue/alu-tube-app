@@ -37,6 +37,10 @@ object PhotoStore {
 
     fun delete(file: File): Boolean = file.exists() && file.delete()
 
+    /** 删除整条记录的照片目录（记录被删除时调用，避免留下孤儿文件） */
+    fun deleteAll(context: Context, recordId: Long): Boolean =
+        dir(context, recordId).deleteRecursively()
+
     /** 按需采样解码，避免大图占内存 */
     fun decodeSampled(file: File, maxDim: Int): Bitmap? {
         return try {

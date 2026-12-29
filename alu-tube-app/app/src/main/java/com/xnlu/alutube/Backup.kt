@@ -74,13 +74,15 @@ object Backup {
 
             val photosRoot = File(context.filesDir, "photos")
             photosRoot.listFiles()?.forEach { recDir ->
-                if (!recDir.isDirectory) return@forEach
-                recDir.listFiles()?.forEach { f ->
-                    if (!f.isFile) return@forEach
-                    zos.putNextEntry(ZipEntry("photos/${recDir.name}/${f.name}"))
-                    f.inputStream().use { it.copyTo(zos) }
-                    zos.closeEntry()
-                    photoCount++
+                if (recDir.isDirectory) {
+                    recDir.listFiles()?.forEach { f ->
+                        if (f.isFile) {
+                            zos.putNextEntry(ZipEntry("photos/${recDir.name}/${f.name}"))
+                            f.inputStream().use { it.copyTo(zos) }
+                            zos.closeEntry()
+                            photoCount++
+                        }
+                    }
                 }
             }
         }
@@ -105,6 +107,11 @@ object Backup {
                         dataJson = zis.readBytes().toString(Charsets.UTF_8)
                     } else if (!e.isDirectory && name.startsWith("photos/")) {
                         val target = File(tmp, name)
+                        // 防 Zip Slip：条目名含 ../ 时规范化后会跳出解压目录，直接拒绝
+                        val safeRoot = tmp.canonicalPath + File.separator
+                        if (!target.canonicalPath.startsWith(safeRoot)) {
+                            throw SecurityException("备份包含非法路径：$name")
+                        }
                         target.parentFile?.mkdirs()
                         target.outputStream().use { out -> zis.copyTo(out) }
                     }
@@ -169,15 +176,18 @@ object Backup {
         // 照片：按旧 id 目录挂到新 id 目录，同名不重复
         val photosRoot = File(tmp, "photos")
         photosRoot.listFiles()?.forEach { oldDir ->
-            val newId = idMap[oldDir.name.toLongOrNull() ?: -1L] ?: return@forEach
-            val dest = PhotoStore.dir(context, newId)
-            dest.mkdirs()
-            oldDir.listFiles()?.forEach { f ->
-                if (!f.isFile) return@forEach
-                val target = File(dest, f.name)
-                if (!target.exists()) {
-                    f.copyTo(target, overwrite = false)
-                    photosAdded++
+            val newId = idMap[oldDir.name.toLongOrNull() ?: -1L]
+            if (newId != null) {
+                val dest = PhotoStore.dir(context, newId)
+                dest.mkdirs()
+                oldDir.listFiles()?.forEach { f ->
+                    if (f.isFile) {
+                        val target = File(dest, f.name)
+                        if (!target.exists()) {
+                            f.copyTo(target, overwrite = false)
+                            photosAdded++
+                        }
+                    }
                 }
             }
         }

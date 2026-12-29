@@ -139,6 +139,11 @@ class RecordEditActivity : AppCompatActivity() {
         if (id > 0) {
             DataDb.get(id)?.let { (_, map) ->
                 for ((f, et) in editors) et.setText(map[f] ?: "")
+                // 记入首页「最近打开」（只存分类+id+标题，不动数据本身）
+                RecentRecords.record(
+                    this, cat.key, id,
+                    map[cat.titleField]?.takeIf { it.isNotBlank() } ?: cat.title
+                )
             }
         }
         updateCalcPreview()
@@ -261,6 +266,7 @@ class RecordEditActivity : AppCompatActivity() {
             .setMessage("确定删除这条记录吗？删除后不可恢复。")
             .setPositiveButton("删除") { _, _ ->
                 DataDb.delete(id)
+                if (id > 0) PhotoStore.deleteAll(this@RecordEditActivity, id)
                 android.widget.Toast.makeText(this, "已删除", android.widget.Toast.LENGTH_SHORT).show()
                 finish()
             }

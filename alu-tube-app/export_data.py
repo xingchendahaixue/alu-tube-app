@@ -1,9 +1,14 @@
 # -*- coding: utf-8 -*-
 """从工艺档案 Excel 导出 APP 用的 JSON 数据"""
-import openpyxl, json, sys, io
+import openpyxl, json, sys, io, os
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
-wb = openpyxl.load_workbook('高频焊铝管生产工艺数据档案.xlsx', data_only=True)
+
+# 基于脚本位置定位文件，任意工作目录下运行都读写同一份数据
+BASE = os.path.dirname(os.path.abspath(__file__))
+wb = openpyxl.load_workbook(
+    os.path.join(BASE, '高频焊铝管生产工艺数据档案.xlsx'), data_only=True
+)
 
 def rows(sheet, header_row=1, start=2):
     ws = wb[sheet]
@@ -49,8 +54,14 @@ for row in ws.iter_rows(values_only=True):
             qc.append({'类别': section, '项目': vals[0], '标准要求': vals[1] if len(vals) > 1 else '', '备注': vals[2] if len(vals) > 2 else ''})
 data['qc_standards'] = qc
 
-with open('app_data.json', 'w', encoding='utf-8') as f:
-    json.dump(data, f, ensure_ascii=False, indent=1)
+# 一次序列化，根目录副本与 assets 副本写入完全相同的字节，避免人工拷贝漏同步
+payload = json.dumps(data, ensure_ascii=False, indent=1)
+for rel in ('app_data.json',
+            os.path.join('app', 'src', 'main', 'assets', 'app_data.json')):
+    path = os.path.join(BASE, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(payload)
 
 for k, v in data.items():
     print(k, len(v))

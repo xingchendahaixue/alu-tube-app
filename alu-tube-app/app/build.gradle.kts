@@ -11,8 +11,8 @@ android {
         applicationId = "com.xnlu.alutube"
         minSdk = 26
         targetSdk = 34
-        versionCode = 32
-        versionName = "3.11"
+        versionCode = 38
+        versionName = "3.17"
     }
 
     buildTypes {

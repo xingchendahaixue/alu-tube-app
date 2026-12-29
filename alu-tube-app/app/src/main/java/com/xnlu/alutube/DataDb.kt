@@ -54,7 +54,7 @@ object DataDb {
     }
 
     /** 档案数据纠错版本：每次修正种子数据后 +1，升级后首次启动自动套用到手机已有数据 */
-    private const val DATA_FIX_VERSION = 12
+    private const val DATA_FIX_VERSION = 17
     /** v1：整名替换（识别错的客户名） */
     private val DATA_FIXES_V1 = mapOf("鲍昂" to "瀚昂", "雷迪" to "淮驰")
 
@@ -74,12 +74,24 @@ object DataDb {
         "32.0|2.0|0.3" to "4.16"
     )
 
+    /**
+     * v15：26×1.5 这套的模具编号更正（现场核对后改名）。
+     * 键 = 原编号，值 = 新编号；只在该产品型号内替换。
+     * 注意 R22×1.5-JP-10 在 22.5×1.5 那套也存在，因此必须按产品型号限定范围。
+     */
+    private val MOLD_RENAMES_V15 = mapOf(
+        "GZ-26×2LP1S" to "R25×1.5-CP-1S",
+        "GZ-26×2LP1X" to "R25×1.5-CP-1X",
+        "R22×1.5-JP-10" to "R22×1.5-JP-1",
+        "R22×1.5-JP1" to "R22×1.5-JP11",
+        "GZ-26×1.5LL7" to "R32×1.5-DL-3"
+    )
+
     /** 首次启动时从 assets 导入数据（只导入一次），之后套用数据纠错 */
     fun seedIfNeeded(context: Context) {
         val db = helper.writableDatabase
-        var empty = false
-        db.rawQuery("SELECT COUNT(*) FROM records", null).use { c ->
-            empty = !(c.moveToFirst() && c.getInt(0) > 0)
+        val empty = db.rawQuery("SELECT COUNT(*) FROM records", null).use { c ->
+            !(c.moveToFirst() && c.getInt(0) > 0)
         }
         if (empty) {
             val json = context.assets.open("app_data.json").bufferedReader().use { it.readText() }
@@ -187,6 +199,29 @@ object DataDb {
         if (applied < 12) {
             importMoldsIfAbsent(context, db, "水箱管16×1.5")
         }
+        // v13：新增第六套模具 32×2.0（16 平辊[1~9 位 S/X 成对] + 11 立辊，平-立 交替排到 22 架次）
+        if (applied < 13) {
+            importMoldsIfAbsent(context, db, "水箱管32×2.0")
+        }
+        // v14：新增第七套模具 26×1.5（16 平辊[1~5 组 S/X 成对] + 11 立辊，平-立 交替排到 22 架次）
+        if (applied < 14) {
+            importMoldsIfAbsent(context, db, "水箱管26×1.5")
+        }
+        // v15：26×1.5 五处模具编号更正（现场核对后改名，只动这套，不影响 22.5×1.5 的同名 R22×1.5-JP-10）
+        if (applied < 15) {
+            renameMoldCodes(db, "水箱管26×1.5", MOLD_RENAMES_V15)
+        }
+        // v16：新增第八套模具 27×1.2（11 架位 16 支平辊 + 11 立辊，平-立 交替排到 22 架次；
+        //        另有 6 支"备用"平辊 CP-2S/2X/3S/3X/4S/4X——现场改用 GZ-26×2LP 系列，暂不使用）
+        if (applied < 16) {
+            importMoldsIfAbsent(context, db, "水箱管27×1.2")
+        }
+        // v17：新增第九套模具 23.5×1.98（现场按辊位顺序给到 20 个位置：1~9 位平-立交替，
+        //        10/11/12 立、13 平、14 立（一架三辊 GZ-23.52LL5/LL6/*2LL7）、15~19 平、20 立；
+        //        10/11 位无编号记"无标识"，17/19 位 R23.5-JP 重复各记一条）
+        if (applied < 17) {
+            importMoldsIfAbsent(context, db, "水箱管23.5×1.98")
+        }
         prefs.edit().putInt("version", DATA_FIX_VERSION).apply()
         invalidate()
     }
@@ -216,6 +251,24 @@ object DataDb {
             for (f in cat.fields) map[f] = obj.optString(f, "")
             for (key in obj.keys()) if (key !in map) map[key] = obj.optString(key, "")
             insert("molds", map, i, db)
+        }
+    }
+
+    /** v15：把某套模具的编号按映射表原地改名（不新增、不删除记录，其余字段保持不变） */
+    private fun renameMoldCodes(db: SQLiteDatabase, productModel: String, renames: Map<String, String>) {
+        db.rawQuery("SELECT id, data FROM records WHERE category='molds'", null).use { c ->
+            val updates = mutableListOf<Pair<Long, String>>()
+            while (c.moveToNext()) {
+                val o = JSONObject(c.getString(1))
+                if (o.optString("产品型号", "").trim() != productModel) continue
+                val code = o.optString("模具编号", "").trim()
+                val to = renames[code] ?: continue
+                o.put("模具编号", to)
+                updates.add(c.getLong(0) to o.toString())
+            }
+            for ((id, data) in updates) {
+                db.execSQL("UPDATE records SET data=? WHERE id=?", arrayOf(data, id.toString()))
+            }
         }
     }
 
