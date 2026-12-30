@@ -54,7 +54,7 @@ object DataDb {
     }
 
     /** 档案数据纠错版本：每次修正种子数据后 +1，升级后首次启动自动套用到手机已有数据 */
-    private const val DATA_FIX_VERSION = 17
+    private const val DATA_FIX_VERSION = 18
     /** v1：整名替换（识别错的客户名） */
     private val DATA_FIXES_V1 = mapOf("鲍昂" to "瀚昂", "雷迪" to "淮驰")
 
@@ -221,6 +221,11 @@ object DataDb {
         //        10/11 位无编号记"无标识"，17/19 位 R23.5-JP 重复各记一条）
         if (applied < 17) {
             importMoldsIfAbsent(context, db, "水箱管23.5×1.98")
+        }
+        // v18：新增第十套模具 23.5×2.0（R23.5*2，22 架 27 件；与 23.5×1.98 是两个产品，
+        //        模具大部分共用但分开保存，编号按现场清单原样：R16 L3 / R23.5×2 / R22-JP）
+        if (applied < 18) {
+            importMoldsIfAbsent(context, db, "水箱管23.5×2.0")
         }
         prefs.edit().putInt("version", DATA_FIX_VERSION).apply()
         invalidate()
